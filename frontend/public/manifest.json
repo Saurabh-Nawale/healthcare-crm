@@ -1,0 +1,16 @@
+{
+  "name": "Healthcare CRM",
+  "short_name": "HealthCRM",
+  "description": "Healthcare CRM Application",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#f8fafc",
+  "theme_color": "#4f46e5",
+  "icons": [
+    {
+      "src": "/favicon.svg",
+      "sizes": "32x32",
+      "type": "image/svg+xml"
+    }
+  ]
+}
