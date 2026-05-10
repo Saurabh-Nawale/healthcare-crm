@@ -14,8 +14,41 @@ interface BillRecord {
   status: 'PENDING' | 'PAID' | 'PARTIAL';
 }
 
+interface PatientOption {
+  id: string;
+  mrn: string;
+  firstName: string;
+  lastName: string;
+}
+
+interface GenerateBillForm {
+  patientId: string;
+  description: string;
+  amount: string;
+  serviceDate: string;
+  dueDate: string;
+}
+
 const fetchBills = async (): Promise<BillRecord[]> => {
   const { data } = await api.get<{ success: boolean; data: BillRecord[] }>('/billing');
+  return data.data;
+};
+
+const fetchPatients = async (): Promise<PatientOption[]> => {
+  const { data } = await api.get<{ success: boolean; data: PatientOption[] }>('/patients', {
+    params: { limit: 100, sortBy: 'lastName', sortOrder: 'asc' },
+  });
+  return data.data;
+};
+
+const generateBill = async (payload: {
+  patientId: string;
+  description: string;
+  amount: number;
+  serviceDate: string;
+  dueDate: string;
+}) => {
+  const { data } = await api.post<{ success: boolean; data: BillRecord; message: string }>('/billing', payload);
   return data.data;
 };
 
@@ -40,10 +73,46 @@ const handleDownload = (inv: any) => {
 export default function Billing() {
   const queryClient = useQueryClient();
   const { data: bills = [], isLoading, refetch } = useQuery({ queryKey: ['admin-bills'], queryFn: fetchBills });
+  const { data: patients = [] } = useQuery({ queryKey: ['billing-patients'], queryFn: fetchPatients });
+  const today = new Date().toISOString().slice(0, 10);
+  const nextWeek = new Date(Date.now() + 7 * 24 * 60 * 60 * 1000).toISOString().slice(0, 10);
+  const [isGenerateOpen, setIsGenerateOpen] = useState(false);
+  const [billForm, setBillForm] = useState<GenerateBillForm>({
+    patientId: '',
+    description: '',
+    amount: '',
+    serviceDate: today,
+    dueDate: nextWeek,
+  });
   const payMutation = useMutation({
     mutationFn: payBill,
     onSuccess: () => queryClient.invalidateQueries({ queryKey: ['admin-bills'] }),
   });
+  const generateMutation = useMutation({
+    mutationFn: generateBill,
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['admin-bills'] });
+      setIsGenerateOpen(false);
+      setBillForm({
+        patientId: '',
+        description: '',
+        amount: '',
+        serviceDate: today,
+        dueDate: nextWeek,
+      });
+    },
+  });
+
+  const handleGenerateBill = (e: React.FormEvent) => {
+    e.preventDefault();
+    generateMutation.mutate({
+      patientId: billForm.patientId,
+      description: billForm.description,
+      amount: Number(billForm.amount),
+      serviceDate: billForm.serviceDate,
+      dueDate: billForm.dueDate,
+    });
+  };
 
   const totalCollected = bills.filter(b => b.status === 'PAID').reduce((s, b) => s + b.amount, 0);
   const totalPending = bills.filter(b => b.status === 'PENDING').reduce((s, b) => s + b.balance, 0);
@@ -56,13 +125,22 @@ export default function Billing() {
           <h1 className="text-3xl font-bold tracking-tight text-slate-900">Billing</h1>
           <p className="text-sm text-slate-500 mt-1">Invoices, claims, and overall financial reporting.</p>
         </div>
-        <button
-          onClick={() => refetch()}
-          className="bg-indigo-600 hover:bg-indigo-700 text-white px-5 py-2.5 rounded-xl shadow-lg shadow-indigo-600/30 transition-all font-medium flex items-center justify-center gap-2"
-        >
-          <RefreshCw className="w-4 h-4" />
-          Refresh
-        </button>
+        <div className="flex flex-col sm:flex-row gap-3">
+          <button
+            onClick={() => setIsGenerateOpen(true)}
+            className="bg-emerald-600 hover:bg-emerald-700 text-white px-5 py-2.5 rounded-xl shadow-lg shadow-emerald-600/25 transition-all font-medium flex items-center justify-center gap-2"
+          >
+            <Plus className="w-4 h-4" />
+            Generate Bill
+          </button>
+          <button
+            onClick={() => refetch()}
+            className="bg-indigo-600 hover:bg-indigo-700 text-white px-5 py-2.5 rounded-xl shadow-lg shadow-indigo-600/30 transition-all font-medium flex items-center justify-center gap-2"
+          >
+            <RefreshCw className="w-4 h-4" />
+            Refresh
+          </button>
+        </div>
       </div>
 
       <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
@@ -161,6 +239,105 @@ export default function Billing() {
           </table>
         )}
       </div>
+
+      {isGenerateOpen && (
+        <div className="fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-sm flex items-center justify-center p-4">
+          <form onSubmit={handleGenerateBill} className="w-full max-w-xl bg-white rounded-3xl shadow-2xl border border-slate-100 overflow-hidden">
+            <div className="px-6 py-5 border-b border-slate-100 flex items-center justify-between bg-slate-50">
+              <div>
+                <h2 className="text-xl font-black text-slate-900">Generate Bill</h2>
+                <p className="text-sm text-slate-500 font-medium mt-1">Create a pending invoice for a patient.</p>
+              </div>
+              <button type="button" onClick={() => setIsGenerateOpen(false)} className="p-2 rounded-xl hover:bg-white text-slate-400 hover:text-slate-700 transition-colors">
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+
+            <div className="p-6 space-y-5">
+              <div>
+                <label className="block text-xs font-black text-slate-500 uppercase tracking-widest mb-2">Patient</label>
+                <select
+                  required
+                  value={billForm.patientId}
+                  onChange={e => setBillForm(prev => ({ ...prev, patientId: e.target.value }))}
+                  className="w-full px-4 py-3 bg-slate-50 border border-slate-200 rounded-2xl font-bold text-slate-800 outline-none focus:ring-2 focus:ring-emerald-500"
+                >
+                  <option value="">Select patient...</option>
+                  {patients.map(patient => (
+                    <option key={patient.id} value={patient.id}>
+                      {patient.firstName} {patient.lastName} ({patient.mrn})
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              <div>
+                <label className="block text-xs font-black text-slate-500 uppercase tracking-widest mb-2">Description</label>
+                <input
+                  required
+                  value={billForm.description}
+                  onChange={e => setBillForm(prev => ({ ...prev, description: e.target.value }))}
+                  placeholder="Consultation, lab test, procedure..."
+                  className="w-full px-4 py-3 bg-slate-50 border border-slate-200 rounded-2xl font-bold text-slate-800 outline-none focus:ring-2 focus:ring-emerald-500"
+                />
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                <div>
+                  <label className="block text-xs font-black text-slate-500 uppercase tracking-widest mb-2">Amount</label>
+                  <input
+                    required
+                    min="0.01"
+                    step="0.01"
+                    type="number"
+                    value={billForm.amount}
+                    onChange={e => setBillForm(prev => ({ ...prev, amount: e.target.value }))}
+                    placeholder="0.00"
+                    className="w-full px-4 py-3 bg-slate-50 border border-slate-200 rounded-2xl font-bold text-slate-800 outline-none focus:ring-2 focus:ring-emerald-500"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-black text-slate-500 uppercase tracking-widest mb-2">Service Date</label>
+                  <input
+                    required
+                    type="date"
+                    value={billForm.serviceDate}
+                    onChange={e => setBillForm(prev => ({ ...prev, serviceDate: e.target.value }))}
+                    className="w-full px-4 py-3 bg-slate-50 border border-slate-200 rounded-2xl font-bold text-slate-800 outline-none focus:ring-2 focus:ring-emerald-500"
+                  />
+                </div>
+              </div>
+
+              <div>
+                <label className="block text-xs font-black text-slate-500 uppercase tracking-widest mb-2">Due Date</label>
+                <input
+                  required
+                  type="date"
+                  value={billForm.dueDate}
+                  onChange={e => setBillForm(prev => ({ ...prev, dueDate: e.target.value }))}
+                  className="w-full px-4 py-3 bg-slate-50 border border-slate-200 rounded-2xl font-bold text-slate-800 outline-none focus:ring-2 focus:ring-emerald-500"
+                />
+              </div>
+
+              {generateMutation.isError && (
+                <div className="px-4 py-3 bg-rose-50 border border-rose-100 text-rose-700 rounded-2xl text-sm font-bold">
+                  {(generateMutation.error as any)?.response?.data?.error || 'Unable to generate bill'}
+                </div>
+              )}
+            </div>
+
+            <div className="px-6 py-5 bg-slate-50 border-t border-slate-100 flex justify-end gap-3">
+              <button type="button" onClick={() => setIsGenerateOpen(false)} className="px-5 py-3 rounded-xl border border-slate-200 bg-white text-slate-600 font-bold hover:bg-slate-50 transition-colors">
+                Cancel
+              </button>
+              <button type="submit" disabled={generateMutation.isPending} className="px-5 py-3 rounded-xl bg-emerald-600 text-white font-bold hover:bg-emerald-700 shadow-lg shadow-emerald-600/20 transition-all disabled:opacity-60 flex items-center gap-2">
+                <Plus className="w-4 h-4" />
+                {generateMutation.isPending ? 'Generating...' : 'Generate Bill'}
+              </button>
+            </div>
+          </form>
+        </div>
+      )}
     </div>
   );
 }

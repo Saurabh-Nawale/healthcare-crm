@@ -48,7 +48,7 @@ router.post('/', authenticate, authorize('ADMIN', 'FRONT_DESK', 'PROVIDER', 'DOC
 
     if (!patientRecord) {
       // Use raw driver to avoid Prisma transaction requirement (P2031) on single-node MongoDB
-      const { MongoClient, ObjectId } = await import('mongodb');
+      const { MongoClient } = await import('mongodb');
       const client = new MongoClient(process.env.DATABASE_URL!);
       try {
         await client.connect();

@@ -5,10 +5,12 @@ const zod_1 = require("zod");
 const errorHandler_1 = require("./errorHandler");
 const validateRequest = (schema) => {
     return (req, _res, next) => {
+        // If schema is a ZodObject, we look into its shape
+        const shape = schema.shape || schema;
         const objectSchema = zod_1.z.object({
-            body: 'body' in schema ? schema.body ?? zod_1.z.any() : schema,
-            query: 'query' in schema ? schema.query ?? zod_1.z.any() : zod_1.z.any(),
-            params: 'params' in schema ? schema.params ?? zod_1.z.any() : zod_1.z.any(),
+            body: shape.body ?? (schema instanceof zod_1.z.ZodType ? schema : zod_1.z.any()),
+            query: shape.query ?? zod_1.z.any(),
+            params: shape.params ?? zod_1.z.any(),
         });
         const result = objectSchema.safeParse({
             body: req.body,

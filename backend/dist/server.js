@@ -13,6 +13,7 @@ const routes_1 = __importDefault(require("./modules/auth/routes"));
 const routes_2 = __importDefault(require("./modules/patients/routes"));
 const routes_3 = __importDefault(require("./modules/communications/routes"));
 const routes_4 = __importDefault(require("./modules/appointments/routes"));
+const routes_5 = __importDefault(require("./modules/billing/routes"));
 const rateLimit_1 = require("./middleware/rateLimit");
 const errorHandler_1 = require("./middleware/errorHandler");
 const logger_1 = require("./config/logger");
@@ -32,6 +33,7 @@ app.use('/api/auth', routes_1.default);
 app.use('/api/patients', routes_2.default);
 app.use('/api/communications', routes_3.default);
 app.use('/api/appointments', routes_4.default);
+app.use('/api/billing', routes_5.default);
 app.use(errorHandler_1.notFoundHandler);
 app.use(errorHandler_1.errorHandler);
 app.listen(port, () => {

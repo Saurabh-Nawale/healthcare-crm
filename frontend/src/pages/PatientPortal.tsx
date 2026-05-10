@@ -5,18 +5,13 @@ import { useNavigate } from 'react-router-dom';
 import { useBills, usePayBill } from '../hooks/useBilling';
 import PaymentModal from '../components/PaymentModal';
 import api from '../services/api';
-
-const doctors = [
-  { id: 1, name: 'Dr. Sarah Jenkins', spec: 'Cardiology', rating: 4.9, available: 'Today', img: 'https://i.pravatar.cc/150?u=sarah' },
-  { id: 2, name: 'Dr. Michael Chen', spec: 'Dental', rating: 4.8, available: 'Tomorrow', img: 'https://i.pravatar.cc/150?u=michael' },
-  { id: 3, name: 'Dr. Emily Davis', spec: 'Neurology', rating: 5.0, available: 'Today', img: 'https://i.pravatar.cc/150?u=emily' },
-  { id: 4, name: 'Dr. Robert Wilson', spec: 'Cardiology', rating: 4.7, available: 'In 2 Days', img: 'https://i.pravatar.cc/150?u=robert' },
-  { id: 5, name: 'Dr. Alice Jones', spec: 'Dental', rating: 4.9, available: 'Today', img: 'https://i.pravatar.cc/150?u=alice' },
-];
+import { billingService } from '../services/billingService';
+import { useQueryClient } from '@tanstack/react-query';
 
 export default function PatientPortal() {
   const { user, logout } = useAuthStore();
   const navigate = useNavigate();
+  const queryClient = useQueryClient();
   const [activeTab, setActiveTab] = useState('Doctors');
   const [activeChat, setActiveChat] = useState<any>(null);
   const [chatInput, setChatInput] = useState('');
@@ -31,6 +26,7 @@ export default function PatientPortal() {
   const [doctorsList, setDoctorsList] = useState<any[]>([]);
   const [appointments, setAppointments] = useState<any[]>([]);
   const [loading, setLoading] = useState(false);
+  const [startingVideoCall, setStartingVideoCall] = useState(false);
 
   // New Appointment State
   const [aptData, setAptData] = useState({
@@ -230,6 +226,23 @@ export default function PatientPortal() {
       alert(err.response?.data?.error || 'Booking failed');
     } finally {
       setLoading(false);
+    }
+  };
+
+  const startVideoCall = async (provider: any, appointmentId?: string) => {
+    if (!provider?.id || startingVideoCall) return;
+
+    setStartingVideoCall(true);
+    try {
+      await billingService.createVideoCallBill({ providerId: provider.id, appointmentId });
+      queryClient.invalidateQueries({ queryKey: ['bills'] });
+      queryClient.invalidateQueries({ queryKey: ['admin-bills'] });
+      setActiveZoom(provider);
+      setActiveTab('Telehealth');
+    } catch (err: any) {
+      alert(err.response?.data?.error || 'Unable to create the video consultation bill');
+    } finally {
+      setStartingVideoCall(false);
     }
   };
 
@@ -517,10 +530,11 @@ export default function PatientPortal() {
                          </div>
                          {apt.type === 'TELEHEALTH' && (
                            <button 
-                             onClick={() => {setActiveZoom(apt.provider); setActiveTab('Telehealth')}}
+                             onClick={() => startVideoCall(apt.provider, apt.id)}
+                             disabled={startingVideoCall}
                              className="w-full mt-4 flex items-center justify-center gap-2 py-2.5 bg-indigo-600 text-white rounded-xl font-bold text-xs shadow-md shadow-indigo-600/20 hover:bg-indigo-700 transition-all"
                            >
-                             <Video className="w-4 h-4" /> Join Video Session
+                             <Video className="w-4 h-4" /> {startingVideoCall ? 'Preparing Session...' : 'Join Video Session'}
                            </button>
                          )}
                        </div>
@@ -594,7 +608,7 @@ export default function PatientPortal() {
              <div className="bg-white rounded-[2rem] shadow-sm border border-slate-100 flex h-[650px] overflow-hidden animate-fade-in-up">
                <div className="w-1/3 border-r border-slate-100 bg-slate-50/50 overflow-y-auto custom-scrollbar">
                  <div className="p-5 border-b border-slate-100 bg-white sticky top-0 z-10 font-extrabold text-slate-900 text-lg">Inbox</div>
-                 {doctors.map(doc => (
+                 {doctorsList.map(doc => (
                    <div key={doc.id} onClick={() => setActiveChat(doc)} className={`p-5 flex items-center gap-4 cursor-pointer border-b border-slate-100 transition-all ${activeChat?.id === doc.id ? 'bg-white border-l-4 border-l-emerald-600 shadow-sm' : 'hover:bg-white border-l-4 border-l-transparent'}`}>
                      <img src={doc.img} className="w-14 h-14 rounded-full shadow-sm border-2 border-white object-cover" />
                      <div>
@@ -617,7 +631,7 @@ export default function PatientPortal() {
                        </div>
                        <div className="flex gap-3">
                          <button onClick={() => alert('Initiating secure voice call...')} className="p-3 border border-slate-200 rounded-full hover:bg-slate-50 text-slate-500 shadow-sm transition-colors"><Phone className="w-5 h-5" /></button>
-                         <button onClick={() => {setActiveZoom(activeChat); setActiveTab('Telehealth')}} className="p-3 bg-indigo-50 text-indigo-600 rounded-full hover:bg-indigo-100 shadow-sm transition-colors border border-indigo-100"><Video className="w-5 h-5" /></button>
+                         <button onClick={() => startVideoCall(activeChat)} disabled={startingVideoCall} className="p-3 bg-indigo-50 text-indigo-600 rounded-full hover:bg-indigo-100 shadow-sm transition-colors border border-indigo-100 disabled:opacity-60"><Video className="w-5 h-5" /></button>
                        </div>
                      </div>
                      <div className="flex-1 p-8 space-y-6 bg-slate-50/50 overflow-y-auto custom-scrollbar flex flex-col">
